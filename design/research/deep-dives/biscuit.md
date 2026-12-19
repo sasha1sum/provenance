@@ -164,6 +164,18 @@ Biscuit offers two places:
 
 The brief says both claims and the things that state what must be true always have a source. The second placement matches that better. Biscuit allows it, but the default patterns in its docs put the deciding policy in the authorizer.
 
+### 4.3 Time, expiry and sign-offs that go stale
+
+Sasha's point (2026-12-19): releases build toward a rough date, and if one slips by a month, sign-offs made along the way time out. Many things in a provenance need to be short-lived. How Biscuit handles time:
+
+- **The verifier supplies the time.** There is no clock in the token. The authorizer adds a fact like `time(2027-03-01T09:00:00Z)`, and checks compare against it. Blocks carry no timestamp of their own, so a token cannot say *when* a block was added unless someone writes that in as a fact.
+- **Expiry is just a check.** The usual pattern puts `check if time($t), $t <= <date>` in the authority block. Since every check in every block must pass, the whole token stops working after that date.
+- **Per-sign-off expiry, two ways:**
+  - *As a check in the sign-off's own block.* The team's block includes its own time check. Simple, but if it expires, **the whole token fails**, not just that sign-off.
+  - *As a fact the control reads.* The team's block states `meets("SC-7", $report)` and `valid_until("SC-7", <date>)`. The control checks both, trusting the team's key, and compares the date with `time`. A stale sign-off then fails only the controls that depend on it. That is closer to "this approval timed out, get it again".
+- **Extending expiry by appending: not in Biscuit as designed.** Appended blocks can only add checks. They can't remove or loosen the authority block's expiry check, so the only way to extend is to issue a new token.
+- **But the fact-based pattern would allow extension.** If expiry is written as "some trusted `valid_until` date is still in the future", a later block signed by a trusted key can add a later date, and the check passes again. Adding facts only ever makes such checks easier to pass, which fits append-only. The cost: the same property means an earlier, longer date can't be shortened without `reject if` or something like revocation.
+
 ## 5. Gaps against the brief
 
 Sasha clarified on 2026-12-19 that a provenance is **event-sized, not long-term**. It lives for weeks or months, not years. Think of a topic as a topic of conversation: when the same subject comes up again in a new context, that is a new provenance, not more entries in the old one. So the gaps are ordered with that in mind. Lifespan matters much less than first thought, and linking between provenances matters much more.
@@ -198,6 +210,10 @@ These are worth a closer look, whatever form Provenance takes.
 - When a topic comes up again in a new context, how does the new provenance point at the earlier one? By digest, by topic name, by the root key, or something else? And what should a verifier check about the provenance it points to?
 - Is origin tracking for derived conclusions something auditors would want to see, or only engine-level detail?
 - Which controls are allowed to become false as more evidence arrives (the `reject if` question)?
+- Expiry per sign-off: should a stale sign-off fail only the controls that rely on it (the fact-based pattern in 4.3), or the whole provenance?
+- Can a provenance's own expiry be extended by an appended entry, and whose key may do that? The root's only, or anyone the relevant control trusts? If it can be extended, can it also be shortened?
+- Who says *when* something was signed? Biscuit has no timestamps on blocks. Does Provenance need trusted time for sign-offs, or is the signer's own stated date enough?
+- When an auditor checks a closed provenance later, which "now" is used: the time of the audit, or the time the release went out?
 - Withdrawing an attestation: a revocation list outside the record, or a new signed entry inside it?
 - Does the root sign only the start of the record (as in Biscuit), or does it also need to vouch for later trusts (as the brief currently says: "it signs all other trusts")?
 
